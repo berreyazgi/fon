@@ -1,0 +1,175 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Portföy Takip & CSV Yedekleme</title>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <style>
+        :root { --primary: #3b82f6; --success: #10b981; --bg: #f1f5f9; --card: #ffffff; }
+        body { font-family: 'Inter', sans-serif; background: var(--bg); display: flex; justify-content: center; padding: 40px 20px; }
+        .container { background: var(--card); padding: 2rem; border-radius: 16px; box-shadow: 0 20px 25px -5px rgba(0,0,0,0.1); width: 100%; max-width: 800px; }
+        h1 { text-align: center; color: #1e293b; margin-bottom: 2rem; }
+        .grid { display: grid; grid-template-columns: 1.2fr 0.8fr; gap: 30px; }
+        @media (max-width: 768px) { .grid { grid-template-columns: 1fr; } }
+        .input-section { margin-bottom: 20px; border-bottom: 1px solid #e2e8f0; padding-bottom: 20px; }
+        .input-group { display: flex; gap: 10px; flex-wrap: wrap; }
+        input { padding: 12px; border: 1px solid #cbd5e1; border-radius: 8px; flex: 1; min-width: 150px; outline: none; }
+        button { padding: 12px 20px; border: none; border-radius: 8px; cursor: pointer; font-weight: 600; transition: 0.3s; }
+        .add-btn { background: var(--primary); color: white; }
+        .export-btn { background: var(--success); color: white; }
+        .add-btn:hover { background: #2563eb; }
+        .export-btn:hover { background: #059669; }
+        table { width: 100%; border-collapse: collapse; font-size: 14px; }
+        th, td { padding: 12px; text-align: left; border-bottom: 1px solid #f1f5f9; }
+        .delete-btn { color: #ef4444; cursor: pointer; font-weight: bold; }
+        .chart-container { position: relative; height: 300px; width: 100%; }
+        .total-box { margin-top: 20px; padding: 15px; background: #f8fafc; border-radius: 8px; text-align: center; font-size: 1.2rem; font-weight: bold; color: #2563eb; }
+    </style>
+</head>
+<body>
+
+<div class="container">
+    <h1>📊 Portföyüm (CSV Destekli)</h1>
+
+    <div class="input-section">
+        <div class="input-group">
+            <input type="text" id="fundName" placeholder="Fon Kodu (Örn: MAC)">
+            <input type="number" id="fundAmount" placeholder="Toplam Tutar (TL)">
+            <button class="add-btn" onclick="addFund()">Ekle</button>
+            <button class="export-btn" onclick="exportCSV()">CSV İndir</button>
+        </div>
+    </div>
+
+    <div class="grid">
+        <div class="table-side">
+            <table>
+                <thead>
+                    <tr>
+                        <th>Fon</th>
+                        <th>Tutar</th>
+                        <th>%</th>
+                        <th></th>
+                    </tr>
+                </thead>
+                <tbody id="fundBody"></tbody>
+            </table>
+            <div class="total-box" id="totalDisplay">Toplam: 0 TL</div>
+        </div>
+        
+        <div class="chart-side">
+            <div class="chart-container">
+                <canvas id="myChart"></canvas>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script>
+    let funds = JSON.parse(localStorage.getItem('myPortfolio')) || [];
+    let myChart = null;
+
+    updateUI();
+
+    function addFund() {
+        const name = document.getElementById('fundName').value.toUpperCase();
+        const amount = parseFloat(document.getElementById('fundAmount').value);
+
+        if (name && amount > 0) {
+            funds.push({ name, amount });
+            saveAndRefresh();
+            document.getElementById('fundName').value = '';
+            document.getElementById('fundAmount').value = '';
+        }
+    }
+
+    function deleteFund(index) {
+        funds.splice(index, 1);
+        saveAndRefresh();
+    }
+
+    function saveAndRefresh() {
+        localStorage.setItem('myPortfolio', JSON.stringify(funds));
+        updateUI();
+    }
+
+    function updateUI() {
+        const body = document.getElementById('fundBody');
+        body.innerHTML = '';
+        const total = funds.reduce((sum, f) => sum + f.amount, 0);
+
+        funds.forEach((fund, index) => {
+            const perc = total > 0 ? ((fund.amount / total) * 100).toFixed(1) : 0;
+            body.innerHTML += `<tr>
+                <td><strong>${fund.name}</strong></td>
+                <td>${fund.amount.toLocaleString('tr-TR')} ₺</td>
+                <td>%${perc}</td>
+                <td><span class="delete-btn" onclick="deleteFund(${index})">✕</span></td>
+            </tr>`;
+        });
+
+        document.getElementById('totalDisplay').innerText = `Toplam: ${total.toLocaleString('tr-TR')} ₺`;
+        updateChart();
+    }
+
+    function updateChart() {
+        const ctx = document.getElementById('myChart').getContext('2d');
+        const labels = funds.map(f => f.name);
+        const data = funds.map(f => f.amount);
+
+        if (myChart) { myChart.destroy(); }
+        myChart = new Chart(ctx, {
+            type: 'doughnut',
+            data: {
+                labels: labels,
+                datasets: [{
+                    data: data,
+                    backgroundColor: ['#3b82f6', '#10b981', '#f59e0b', '#ef4444', '#8b5cf6', '#ec4899', '#06b6d4'],
+                    borderWidth: 2
+                }]
+            },
+            options: {
+                responsive: true,
+                maintainAspectRatio: false,
+                plugins: { legend: { position: 'bottom' } }
+            }
+        });
+    }
+
+    // CSV DIŞA AKTARMA FONKSİYONU
+    function exportCSV() {
+        if (funds.length === 0) {
+            alert("Dışa aktaracak veri bulunamadı!");
+            return;
+        }
+    const total = funds.reduce((sum, f) => sum + f.amount, 0);
+    
+    // 1. Excel'e ayırıcının ";" olduğunu bildiren satırı ekliyoruz (sep=;)
+    // 2. Türkçe karakter sorunu olmaması için BOM (\uFEFF) ekliyoruz
+    let csvContent = "\uFEFFsep=;\n"; 
+    
+    // Başlık satırı
+    csvContent += "Fon Adi;Tutar (TL);Dagilim (%)\n";
+    
+    // Veri satırları
+    funds.forEach(f => {
+        const perc = total > 0 ? ((f.amount / total) * 100).toFixed(1) : 0;
+        // Sayıları Excel'de kolay işlemek için string değil sayı formatında gönderiyoruz
+        let row = `${f.name};${f.amount};%${perc}`;
+        csvContent += row + "\n";
+    });
+
+    // İndirme işlemi
+    const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+    link.setAttribute("href", url);
+    link.setAttribute("download", "portfoy_yedek_" + new Date().toLocaleDateString() + ".csv");
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+}
+</script>
+
+</body>
+</html>
